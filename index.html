@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Local LLM Console</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: #020617;
+      --accent: #38bdf8;
+      --accent-soft: #0b1120;
+      --border: #1e293b;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --danger: #f97373;
+      --radius: 8px;
+      --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font);
+      background: radial-gradient(circle at top, #1e293b 0, #020617 55%, #000 100%);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 1100px;
+      margin: 16px;
+      display: flex;
+      flex-direction: column;
+      border-radius: 16px;
+      background: linear-gradient(145deg, #020617 0, #020617 40%, #020617 100%);
+      border: 1px solid #1f2937;
+      box-shadow:
+        0 0 0 1px rgba(15,23,42,0.9),
+        0 24px 80px rgba(0,0,0,0.9);
+      overflow: hidden;
+    }
+    header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: radial-gradient(circle at top left, #0f172a 0, #020617 55%);
+    }
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: conic-gradient(from 180deg, #38bdf8, #a855f7, #22c55e, #38bdf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 18px rgba(56,189,248,0.6);
+    }
+    .logo span {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0b1120;
+    }
+    .title-text-main {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .title-text-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34,197,94,0.8);
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr);
+      gap: 0;
+      min-height: 0;
+    }
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto;
+      }
+    }
+    .chat-panel {
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .chat-log {
+      flex: 1;
+      padding: 14px 16px;
+      overflow-y: auto;
+      background: radial-gradient(circle at top, #020617 0, #020617 40%, #020617 100%);
+    }
+    .msg {
+      margin-bottom: 10px;
+      padding: 10px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(15,23,42,0.9);
+      background: radial-gradient(circle at top left, #020617 0, #020617 40%, #020617 100%);
+      font-size: 13px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .msg.user {
+      border-color: rgba(56,189,248,0.4);
+      background: radial-gradient(circle at top right, #0b1120 0, #020617 55%);
+    }
+    .msg.assistant {
+      border-color: rgba(148,163,184,0.5);
+      background: radial-gradient(circle at top left, #020617 0, #020617 55%);
+    }
+    .msg.system {
+      border-style: dashed;
+      border-color: rgba(148,163,184,0.4);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .msg-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .msg-role {
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+    .msg-time {
+      opacity: 0.7;
+    }
+    .input-panel {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      background: radial-gradient(circle at bottom, #020617 0, #020617 60%, #000 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    textarea,
+    input,
+    select {
+      font-family: var(--font);
+      font-size: 13px;
+      color: var(--text);
+      background: var(--accent-soft);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      outline: none;
+      padding: 7px 9px;
+    }
+    textarea:focus,
+    input:focus,
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56,189,248,0.4);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 40px;
+      max-height: 120px;
+      width: 100%;
+    }
+    .btn {
+      border-radius: var(--radius);
+      border: 1px solid rgba(56,189,248,0.7);
+      background: radial-gradient(circle at top, #38bdf8 0, #0ea5e9 40%, #0369a1 100%);
+      color: #0b1120;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      box-shadow:
+        0 0 0 1px rgba(15,23,42,0.9),
+        0 10px 30px rgba(8,47,73,0.9);
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+      box-shadow: none;
+    }
+    .btn-secondary {
+      border-color: rgba(148,163,184,0.7);
+      background: radial-gradient(circle at top, #020617 0, #020617 60%);
+      color: var(--muted);
+      box-shadow: none;
+    }
+    .btn-icon {
+      font-size: 14px;
+    }
+    .input-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .input-meta-left {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(148,163,184,0.4);
+      background: rgba(15,23,42,0.8);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .pill-hotkey {
+      border-color: rgba(56,189,248,0.6);
+      color: var(--accent);
+    }
+    .pill-warn {
+      border-color: rgba(248,113,113,0.7);
+      color: #fecaca;
+    }
+    .side-panel {
+      border-left: 1px solid var(--border);
+      background: radial-gradient(circle at top right, #020617 0, #020617 55%, #000 100%);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .side-section {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at top left, #020617 0, #020617 55%);
+      padding: 10px 11px;
+    }
+    .side-header {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .side-header span:last-child {
+      font-size: 10px;
+      opacity: 0.7;
+    }
+    .field-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .field-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .field-row input,
+    .field-row select {
+      width: 100%;
+    }
+    .field-row small {
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .system-prompt {
+      width: 100%;
+      min-height: 60px;
+      max-height: 120px;
+      resize: vertical;
+    }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+    }
+    .error {
+      color: var(--danger);
+      font-size: 11px;
+      margin-top: 4px;
+      white-space: pre-wrap;
+    }
+    .badge {
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(56,189,248,0.6);
+      font-size: 10px;
+      color: var(--accent);
+      background: rgba(15,23,42,0.8);
+    }
+    .small-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .small-grid input {
+      width: 100%;
+    }
+    .footer-note {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 4px;
+      opacity: 0.8;
+    }
+    .mono {
+      font-family: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <div class="logo"><span>LL</span></div>
+        <div>
+          <div class="title-text-main">Local LLM Console</div>
+          <div class="title-text-sub">Single-file HTML client for your Windows 11 LLM backend</div>
+        </div>
+      </div>
+      <div class="status">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">Idle</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- CHAT PANEL -->
+      <section class="chat-panel">
+        <div class="chat-log" id="chat-log">
+          <div class="msg system">
+            <div class="msg-header">
+              <span class="msg-role">SYSTEM</span>
+              <span class="msg-time">ready</span>
+            </div>
+            <div>
+              Configure your backend endpoint on the right, then type a prompt and press <b>Send</b> or <b>Ctrl+Enter</b>.
+            </div>
+          </div>
+        </div>
+
+        <div class="input-panel">
+          <div class="input-row">
+            <textarea id="user-input" placeholder="Ask anything… (Ctrl+Enter to send)"></textarea>
+            <button class="btn" id="send-btn">
+              <span class="btn-icon">➤</span>
+              <span>Send</span>
+            </button>
+          </div>
+          <div class="input-meta">
+            <div class="input-meta-left">
+              <span class="pill pill-hotkey">Ctrl+Enter</span>
+              <span>send</span>
+            </div>
+            <button class="btn btn-secondary" id="clear-btn">
+              <span class="btn-icon">✕</span>
+              <span>Clear</span>
+            </button>
+          </div>
+          <div class="error" id="error-box"></div>
+        </div>
+      </section>
+
+      <!-- SIDE PANEL -->
+      <aside class="side-panel">
+        <div class="side-section">
+          <div class="side-header">
+            <span>Backend endpoint</span>
+            <span class="mono">POST /api/chat</span>
+          </div>
+          <div class="field-label">Base URL</div>
+          <div class="field-row">
+            <input id="endpoint-url" type="text" class="mono"
+                   value="http://localhost:8000/api/chat" />
+          </div>
+          <div class="field-label">API key (optional)</div>
+          <div class="field-row">
+            <input id="api-key" type="password" placeholder="Not sent if empty" />
+          </div>
+          <div class="toggle-row">
+            <span>Use JSON body</span>
+            <span class="mono badge">{"messages":[…]}</span>
+          </div>
+          <div class="footer-note">
+            Expected JSON:
+            <span class="mono">
+              {"model":"…","messages":[{"role":"system|user|assistant","content":"…"}], "temperature":0.7}
+            </span>
+          </div>
+        </div>
+
+        <div class="side-section">
+          <div class="side-header">
+            <span>Model & parameters</span>
+            <span>local-only</span>
+          </div>
+          <div class="field-label">Model ID</div>
+          <div class="field-row">
+            <input id="model-id" type="text" class="mono" value="local-llm" />
+          </div>
+
+          <div class="small-grid">
+            <div>
+              <div class="field-label">Temperature</div>
+              <input id="temperature" type="number" step="0.05" min="0" max="2" value="0.7" />
+            </div>
+            <div>
+              <div class="field-label">Max tokens</div>
+              <input id="max-tokens" type="number" min="1" value="512" />
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <span>Stream (SSE / chunks)</span>
+            <input id="stream-toggle" type="checkbox" checked />
+          </div>
+          <div class="footer-note">
+            If your backend does not support streaming, uncheck this and it will read a single JSON response.
+          </div>
+        </div>
+
+        <div class="side-section">
+          <div class="side-header">
+            <span>System prompt</span>
+            <span>optional</span>
+          </div>
+          <textarea id="system-prompt" class="system-prompt"
+            placeholder="You are a concise, helpful assistant running on a Windows 11 server."></textarea>
+          <div class="footer-note">
+            Sent as the first <span class="mono">{"role":"system"}</span> message when not empty.
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    // --- Simple local state ---
+    const chatLogEl = document.getElementById("chat-log");
+    const userInputEl = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const errorBox = document.getElementById("error-box");
+    const statusDot = document.getElementById("status-dot");
+    const statusText = document.getElementById("status-text");
+
+    const endpointUrlEl = document.getElementById("endpoint-url");
+    const apiKeyEl = document.getElementById("api-key");
+    const modelIdEl = document.getElementById("model-id");
+    const temperatureEl = document.getElementById("temperature");
+    const maxTokensEl = document.getElementById("max-tokens");
+    const streamToggleEl = document.getElementById("stream-toggle");
+    const systemPromptEl = document.getElementById("system-prompt");
+
+    /** In-memory conversation */
+    const messages = [];
+
+    function nowTime() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 5);
+    }
+
+    function appendMessage(role, content) {
+      const msg = { role, content };
+      messages.push(msg);
+
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      const header = document.createElement("div");
+      header.className = "msg-header";
+
+      const roleSpan = document.createElement("span");
+      roleSpan.className = "msg-role";
+      roleSpan.textContent = role.toUpperCase();
+
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "msg-time";
+      timeSpan.textContent = nowTime();
+
+      header.appendChild(roleSpan);
+      header.appendChild(timeSpan);
+
+      const body = document.createElement("div");
+      body.textContent = content;
+
+      div.appendChild(header);
+      div.appendChild(body);
+      chatLogEl.appendChild(div);
+      chatLogEl.scrollTop = chatLogEl.scrollHeight;
+    }
+
+    function setStatus(text, busy) {
+      statusText.textContent = text;
+      if (busy) {
+        statusDot.style.background = "#facc15";
+        statusDot.style.boxShadow = "0 0 10px rgba(250,204,21,0.8)";
+      } else {
+        statusDot.style.background = "#22c55e";
+        statusDot.style.boxShadow = "0 0 10px rgba(34,197,94,0.8)";
+      }
+    }
+
+    function setError(msg) {
+      errorBox.textContent = msg || "";
+    }
+
+    function clearChat() {
+      messages.length = 0;
+      chatLogEl.innerHTML = "";
+      const sys = document.createElement("div");
+      sys.className = "msg system";
+      sys.innerHTML = `
+        <div class="msg-header">
+          <span class="msg-role">SYSTEM</span>
+          <span class="msg-time">cleared</span>
+        </div>
+        <div>Conversation cleared. New messages will start a fresh context.</div>
+      `;
+      chatLogEl.appendChild(sys);
+    }
+
+    async function sendMessage() {
+      const text = userInputEl.value.trim();
+      if (!text) return;
+
+      setError("");
+      setStatus("Sending…", true);
+      sendBtn.disabled = true;
+
+      // Add system prompt only once at the beginning
+      if (!messages.some(m => m.role === "system")) {
+        const sysText = systemPromptEl.value.trim();
+        if (sysText) {
+          messages.push({ role: "system", content: sysText });
+          const sysDiv = document.createElement("div");
+          sysDiv.className = "msg system";
+          sysDiv.innerHTML = `
+            <div class="msg-header">
+              <span class="msg-role">SYSTEM</span>
+              <span class="msg-time">${nowTime()}</span>
+            </div>
+            <div>${sysText}</div>
+          `;
+          chatLogEl.appendChild(sysDiv);
+        }
+      }
+
+      appendMessage("user", text);
+      userInputEl.value = "";
+
+      const endpoint = endpointUrlEl.value.trim();
+      if (!endpoint) {
+        setError("Endpoint URL is empty.");
+        setStatus("Error", false);
+        sendBtn.disabled = false;
+        return;
+      }
+
+      const payload = {
+        model: modelIdEl.value.trim() || "local-llm",
+        messages: messages.map(m => ({
+          role: m.role,
+          content: m.content
+        })),
+        temperature: Number(temperatureEl.value) || 0.7,
+        max_tokens: Number(maxTokensEl.value) || 512,
+        stream: !!streamToggleEl.checked
+      };
+
+      const headers = {
+        "Content-Type": "application/json"
+      };
+      const apiKey = apiKeyEl.value.trim();
+      if (apiKey) {
+        // Adjust header name to match your backend
+        headers["Authorization"] = "Bearer " + apiKey;
+      }
+
+      try {
+        if (payload.stream) {
+          await callStreaming(endpoint, payload, headers);
+        } else {
+          await callNonStreaming(endpoint, payload, headers);
+        }
+      } catch (err) {
+        console.error(err);
+        setError("Request failed: " + (err && err.message ? err.message : String(err)));
+        setStatus("Error", false);
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    async function callNonStreaming(endpoint, payload, headers) {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error("HTTP " + res.status + " " + res.statusText + (text ? " – " + text : ""));
+      }
+
+      const data = await res.json();
+      // Expected shape (adjust to your backend):
+      // { choices: [ { message: { role: "assistant", content: "..." } } ] }
+      const choice = data.choices && data.choices[0];
+      const msg = choice && (choice.message || choice.delta);
+      const content = msg && msg.content ? msg.content : JSON.stringify(data, null, 2);
+
+      appendMessage("assistant", content);
+      setStatus("Idle", false);
+    }
+
+    async function callStreaming(endpoint, payload, headers) {
+      // For streaming, we assume the backend returns text/event-stream or chunked JSON lines.
+      // This client is tolerant: it concatenates any "content" fields it finds in JSON chunks.
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok || !res.body) {
+        const text = await res.text().catch(() => "");
+        throw new Error("HTTP " + res.status + " " + res.statusText + (text ? " – " + text : ""));
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let done = false;
+      let buffer = "";
+      let assistantContent = "";
+      let assistantDiv = null;
+
+      function ensureAssistantDiv() {
+        if (!assistantDiv) {
+          assistantDiv = document.createElement("div");
+          assistantDiv.className = "msg assistant";
+          assistantDiv.innerHTML = `
+            <div class="msg-header">
+              <span class="msg-role">ASSISTANT</span>
+              <span class="msg-time">${nowTime()}</span>
+            </div>
+            <div></div>
+          `;
+          chatLogEl.appendChild(assistantDiv);
+          chatLogEl.scrollTop = chatLogEl.scrollHeight;
+        }
+        return assistantDiv.querySelector("div:last-child");
+      }
+
+      while (!done) {
+        const result = await reader.read();
+        done = result.done;
+        const chunk = decoder.decode(result.value || new Uint8Array(), { stream: !done });
+        if (!chunk) continue;
+
+        buffer += chunk;
+
+        // Try to parse JSON lines or SSE-style "data: {...}"
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, idx).trim();
+          buffer = buffer.slice(idx + 1);
+
+          if (!line) continue;
+
+          let jsonText = line;
+          if (line.startsWith("data:")) {
+            jsonText = line.slice(5).trim();
+            if (jsonText === "[DONE]" || jsonText === "DONE") {
+              done = true;
+              break;
+            }
+          }
+
+          try {
+            const obj = JSON.parse(jsonText);
+            // OpenAI-like: {choices:[{delta:{content:"..."}}]}
+            let deltaContent = "";
+            if (obj.choices && obj.choices[0]) {
+              const c = obj.choices[0];
+              if (c.delta && typeof c.delta.content === "string") {
+                deltaContent = c.delta.content;
+              } else if (c.message && typeof c.message.content === "string") {
+                deltaContent = c.message.content;
+              }
+            } else if (typeof obj.content === "string") {
+              // Generic: {content:"..."}
+              deltaContent = obj.content;
+            }
+
+            if (deltaContent) {
+              assistantContent += deltaContent;
+              const bodyEl = ensureAssistantDiv();
+              bodyEl.textContent = assistantContent;
+              chatLogEl.scrollTop = chatLogEl.scrollHeight;
+            }
+          } catch (e) {
+            // Not JSON; treat as raw text stream
+            assistantContent += line + "\n";
+            const bodyEl = ensureAssistantDiv();
+            bodyEl.textContent = assistantContent;
+            chatLogEl.scrollTop = chatLogEl.scrollHeight;
+          }
+        }
+      }
+
+      if (assistantContent) {
+        messages.push({ role: "assistant", content: assistantContent });
+      }
+      setStatus("Idle", false);
+    }
+
+    // --- Wire up events ---
+    sendBtn.addEventListener("click", () => {
+      sendMessage();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      clearChat();
+    });
+
+    userInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.ctrlKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    // Basic persistence of endpoint & model in localStorage
+    const LS_KEY = "local-llm-console-config";
+    function saveConfig() {
+      const cfg = {
+        endpoint: endpointUrlEl.value,
+        model: modelIdEl.value,
+        temperature: temperatureEl.value,
+        maxTokens: maxTokensEl.value,
+        stream: streamToggleEl.checked,
+        systemPrompt: systemPromptEl.value
+      };
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(cfg));
+      } catch (_) {}
+    }
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        if (cfg.endpoint) endpointUrlEl.value = cfg.endpoint;
+        if (cfg.model) modelIdEl.value = cfg.model;
+        if (cfg.temperature) temperatureEl.value = cfg.temperature;
+        if (cfg.maxTokens) maxTokensEl.value = cfg.maxTokens;
+        if (typeof cfg.stream === "boolean") streamToggleEl.checked = cfg.stream;
+        if (cfg.systemPrompt) systemPromptEl.value = cfg.systemPrompt;
+      } catch (_) {}
+    }
+    [endpointUrlEl, modelIdEl, temperatureEl, maxTokensEl, streamToggleEl, systemPromptEl]
+      .forEach(el => el.addEventListener("change", saveConfig));
+
+    loadConfig();
+  </script>
+</body>
+</html>
